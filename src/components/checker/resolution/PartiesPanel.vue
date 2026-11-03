@@ -202,6 +202,7 @@ const ROLE_LABEL = {
     issuer: 'Issued credential',
     author: 'Recorded on-chain',
     subject: 'Holds credential',
+    certified: 'Certified by X.509',
 } as const
 
 const selected = useSelectedParty()
@@ -296,6 +297,13 @@ function rows(party: Party): Row[] {
         })
     }
     for (const claim of party.claims) out.push({ label: humanize(claim.name), items: [{ text: claim.value }] })
+    const trusters = party.trustedBy.flatMap((truster) => {
+        const text = truster.partyId
+            ? (props.parties.find((p) => p.id === truster.partyId)?.name ?? 'Credential issuer')
+            : truster.name
+        return text ? [{ text: `${text} (${truster.via === 'certificate' ? 'certificate' : 'credential'})` }] : []
+    })
+    if (trusters.length) out.push({ label: 'Trusted by', items: trusters })
     return out
 }
 

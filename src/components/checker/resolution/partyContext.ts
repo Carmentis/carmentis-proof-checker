@@ -122,6 +122,12 @@ export function rolesOfCard(card: TrustCard): PartyRoleInfo[] {
                 caption: 'Microblock publisher',
                 description: 'Paid the fees to record this data on the blockchain.',
             })
+        } else if (party?.role === 'certified') {
+            roles.push({
+                partyId: party.id,
+                caption: 'Certified key',
+                description: 'Holds the key that an X.509 certificate or a key attestation is bound to.',
+            })
         }
         if (evidence.subject) {
             roles.push({

@@ -77,7 +77,7 @@
     <!-- Object or array -->
     <div v-else class="py-1">
         <button
-            v-if="node.key !== null"
+            v-if="node.key !== null && !bare"
             type="button"
             class="flex min-h-8 items-center gap-2 text-left text-sm"
             :aria-expanded="expanded"
@@ -101,8 +101,8 @@
             </span>
         </button>
         <div
-            v-if="expanded"
-            :class="node.key !== null ? ['ml-1.5 border-l-2 pl-4', mismatch || mismatchInside ? 'border-red-300 dark:border-red-700' : 'border-gray-200 dark:border-gray-700'] : ''"
+            v-if="expanded || bare"
+            :class="node.key !== null && !bare ? ['ml-1.5 border-l-2 pl-4', mismatch || mismatchInside ? 'border-red-300 dark:border-red-700' : 'border-gray-200 dark:border-gray-700'] : ''"
         >
             <SegmentList :segments="node.segments" :parent-level="parentLevel" />
         </div>
@@ -127,6 +127,9 @@ const claimed = computed(() => {
     const value = mismatch.value?.claimed
     return value === undefined ? '(absent)' : JSON.stringify(value)
 })
+
+/** The `keyAttestation` field only wraps what the key attestation card already presents: show its content directly. */
+const bare = computed(() => props.node.key === 'keyAttestation' && props.node.own.some((e) => e.kind === 'certificate'))
 
 const open = ref(false)
 const valueOpen = ref(false)

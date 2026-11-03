@@ -93,7 +93,7 @@ export interface PartyIdentity {
     applications: ApplicationInfo[]
 }
 
-export type PartyRole = 'signer' | 'issuer' | 'author' | 'subject'
+export type PartyRole = 'signer' | 'issuer' | 'author' | 'subject' | 'certified'
 
 export interface DisclosedClaim {
     name: string
@@ -118,9 +118,19 @@ export interface CertificateInfo {
     subject: string
     commonName?: string
     issuer: string
+    issuerCommonName?: string
     notBefore: string
     notAfter: string
     selfSigned: boolean
+}
+
+/** Someone who vouches for a party: the authority that certified its key, or the issuer of its credential. */
+export interface Truster {
+    via: 'certificate' | 'credential'
+    /** Set when the truster is itself a party of the proof. */
+    partyId?: string
+    /** Name read from the certificate, when the truster is not a party of the proof. */
+    name?: string
 }
 
 /** A group of sibling values that come from one tag (signature, presentation, link, ...). */
@@ -157,6 +167,8 @@ export interface Party {
     claims: DisclosedClaim[]
     appearances: PartyAppearance[]
     certificates: CertificateInfo[]
+    /** Who vouches for this party: certificate authorities and credential issuers. */
+    trustedBy: Truster[]
     identity?: PartyIdentity
 }
 

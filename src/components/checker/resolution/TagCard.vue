@@ -151,7 +151,13 @@ const KIND_ICON: Record<EvidenceKind, string> = {
     certificate: 'pi-shield',
 }
 
-const ROLE_VERB = { signer: 'Signed by', issuer: 'Issued by', author: 'Recorded by', subject: 'Issued to' } as const
+const ROLE_VERB = {
+    signer: 'Signed by',
+    issuer: 'Issued by',
+    author: 'Recorded by',
+    subject: 'Issued to',
+    certified: 'Certificate of',
+} as const
 
 const VERIFICATION_STYLE = {
     verified: 'bg-green-50 text-green-800 ring-green-200 dark:bg-green-900/20 dark:text-green-300 dark:ring-green-800/60',
