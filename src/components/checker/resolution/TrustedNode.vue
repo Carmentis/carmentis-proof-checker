@@ -12,10 +12,11 @@
                     <i v-if="mismatch" class="pi pi-times-circle shrink-0 self-center text-red-600 dark:text-red-400" aria-hidden="true"></i>
                     <span
                         v-if="node.key !== null"
-                        class="shrink-0 font-mono font-semibold"
+                        class="shrink-0 font-semibold"
                         :class="mismatch ? 'text-red-800 dark:text-red-300' : 'text-gray-900 dark:text-gray-100'"
+                        :title="String(node.key)"
                     >
-                        {{ node.key }}
+                        {{ humanizeKey(node.key) }}
                     </span>
                     <!-- Long values (keys, tokens) stay on one line until asked for. -->
                     <span
@@ -68,16 +69,21 @@
         </div>
     </div>
 
+    <!-- Key attestation: a dedicated presentation. Differences with the file stay visible in the raw view below. -->
+    <div v-else-if="node.keyAttestation && !mismatch && !mismatchInside" class="py-1">
+        <KeyAttestationCard :attestation="node.keyAttestation" />
+    </div>
+
     <!-- Certificates found in the data: shown as certificate cards instead of raw JSON -->
     <div v-else-if="node.certificates" class="py-1">
-        <p class="mb-1 font-mono text-sm font-semibold text-gray-900 dark:text-gray-100">{{ node.key }}</p>
+        <p class="mb-1 text-sm font-semibold text-gray-900 dark:text-gray-100" :title="String(node.key)">{{ humanizeKey(node.key) }}</p>
         <CertificateChainCard :certificates="node.certificates" />
     </div>
 
     <!-- Object or array -->
     <div v-else class="py-1">
         <button
-            v-if="node.key !== null && !bare"
+            v-if="node.key !== null"
             type="button"
             class="flex min-h-8 items-center gap-2 text-left text-sm"
             :aria-expanded="expanded"
@@ -89,9 +95,10 @@
                 aria-hidden="true"
             ></i>
             <span
-                class="font-mono font-semibold"
+                class="font-semibold"
                 :class="mismatch || mismatchInside ? 'text-red-700 dark:text-red-300' : 'text-gray-900 dark:text-gray-100'"
-            >{{ node.key }}</span>
+                :title="String(node.key)"
+            >{{ humanizeKey(node.key) }}</span>
             <span v-if="mismatch || mismatchInside" class="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/40 dark:text-red-300">
                 <i class="pi pi-times-circle text-[0.65rem]" aria-hidden="true"></i>
                 {{ mismatch ? 'Does not match the file' : 'Contains mismatches' }}
@@ -101,8 +108,8 @@
             </span>
         </button>
         <div
-            v-if="expanded || bare"
-            :class="node.key !== null && !bare ? ['ml-1.5 border-l-2 pl-4', mismatch || mismatchInside ? 'border-red-300 dark:border-red-700' : 'border-gray-200 dark:border-gray-700'] : ''"
+            v-if="expanded"
+            :class="node.key !== null ? ['ml-1.5 border-l-2 pl-4', mismatch || mismatchInside ? 'border-red-300 dark:border-red-700' : 'border-gray-200 dark:border-gray-700'] : ''"
         >
             <SegmentList :segments="node.segments" :parent-level="parentLevel" />
         </div>
@@ -117,6 +124,8 @@ import EvidenceCard from './EvidenceCard.vue'
 import SegmentList from './SegmentList.vue'
 import { mismatchId, pathKey, useMismatches } from './partyContext'
 import CertificateChainCard from './CertificateChainCard.vue'
+import KeyAttestationCard from './KeyAttestationCard.vue'
+import { humanizeKey } from './labels'
 
 const props = defineProps<{ node: TrustTreeNode; parentLevel?: TrustLevel | null }>()
 
@@ -127,9 +136,6 @@ const claimed = computed(() => {
     const value = mismatch.value?.claimed
     return value === undefined ? '(absent)' : JSON.stringify(value)
 })
-
-/** The `keyAttestation` field only wraps what the key attestation card already presents: show its content directly. */
-const bare = computed(() => props.node.key === 'keyAttestation' && props.node.own.some((e) => e.kind === 'certificate'))
 
 const open = ref(false)
 const valueOpen = ref(false)

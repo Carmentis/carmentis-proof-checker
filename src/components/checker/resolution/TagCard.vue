@@ -157,6 +157,8 @@ const ROLE_VERB = {
     author: 'Recorded by',
     subject: 'Issued to',
     certified: 'Certificate of',
+    attester: 'Attested by',
+    attested: 'Attested key of',
 } as const
 
 const VERIFICATION_STYLE = {

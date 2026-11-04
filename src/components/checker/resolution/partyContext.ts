@@ -129,6 +129,20 @@ export function rolesOfCard(card: TrustCard): PartyRoleInfo[] {
                 description: 'Holds the key that an X.509 certificate or a key attestation is bound to.',
             })
         }
+        if (party?.role === 'attester') {
+            roles.push({
+                partyId: party.id,
+                caption: 'Key attester',
+                description: 'Holds the key of the certificate that signed this key attestation.',
+            })
+        }
+        if (evidence.attested) {
+            roles.push({
+                partyId: evidence.attested.id,
+                caption: 'Attested key',
+                description: 'The key this attestation vouches for.',
+            })
+        }
         if (evidence.subject) {
             roles.push({
                 partyId: evidence.subject,

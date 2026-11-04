@@ -29,6 +29,8 @@ export interface TrustEvidence {
     certificates?: CertificateInfo[]
     /** Where on-chain evidence was read from. */
     origin?: MicroblockOrigin
+    /** The party whose key a key attestation vouches for (the `party` is then the attester). */
+    attested?: PartyRef
     /** Who a credential or presentation was issued to (its `sub` claim). */
     subject?: string
     /** Claims a credential or presentation discloses about its subject. */
@@ -84,6 +86,21 @@ export interface CertificateView {
     selfSigned: boolean
 }
 
+/** A key attestation found in the resolved data, ready to be displayed. */
+export interface KeyAttestationView {
+    /** The key the attestation vouches for. */
+    subject: string
+    issuedOn?: string
+    notBefore?: string
+    expiresOn?: string
+    /** Whether the JWT signature verified (absent in data produced by older SDKs). */
+    signatureValid?: boolean
+    /** Whether the attested key is the one that signed the enclosing microblock. */
+    boundToSigner?: boolean
+    /** Chain of the certificate that signed the attestation. */
+    certificates: CertificateView[]
+}
+
 export interface PartyIdentity {
     /** Account that paid for the microblocks this key anchored. */
     accountId?: string
@@ -93,7 +110,7 @@ export interface PartyIdentity {
     applications: ApplicationInfo[]
 }
 
-export type PartyRole = 'signer' | 'issuer' | 'author' | 'subject' | 'certified'
+export type PartyRole = 'signer' | 'issuer' | 'author' | 'subject' | 'certified' | 'attester' | 'attested'
 
 export interface DisclosedClaim {
     name: string
@@ -126,7 +143,7 @@ export interface CertificateInfo {
 
 /** Someone who vouches for a party: the authority that certified its key, or the issuer of its credential. */
 export interface Truster {
-    via: 'certificate' | 'credential'
+    via: 'certificate' | 'credential' | 'attestation'
     /** Set when the truster is itself a party of the proof. */
     partyId?: string
     /** Name read from the certificate, when the truster is not a party of the proof. */
@@ -187,6 +204,8 @@ export interface TrustTreeNode {
     segments: TrustSegment[]
     /** Set when this node holds X.509 certificate(s), so it can be shown as certificate cards. */
     certificates?: CertificateView[]
+    /** Set when this node is a key attestation, so it can be shown as a dedicated card. */
+    keyAttestation?: KeyAttestationView
 }
 
 export interface UnresolvedTag {

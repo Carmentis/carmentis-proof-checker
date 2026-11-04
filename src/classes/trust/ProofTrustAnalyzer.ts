@@ -21,6 +21,7 @@ import type {
     DisclosedClaim,
     DistinguishedNameEntry,
     EvidenceKind,
+    KeyAttestationView,
     Mismatch,
     Party,
     TrustCard,
@@ -92,14 +93,18 @@ interface CertificateCheck {
     /** Serial number of the leaf certificate: with the form, it identifies the tag in resolved JSON. */
     serial: string
     certificates: CertificateInfo[]
-    /** The key the certificate holds (PEM / X5C) or the key it attests (KEY_ATTESTATION_JWT). */
-    key?: ComparablePublicKey
+    /** The public key of the leaf certificate itself. Only the party holding it may borrow the certificate's name. */
+    certKey?: ComparablePublicKey
+    /** For key attestations: the key the certificate vouches for. It is not the key of the certificate. */
+    attestedKeyObject?: ComparablePublicKey
     /** Attested key as written in the tag, for key attestations. */
     attestedKey?: string
     /** Set for key attestations whose JWT signature did not verify. */
     signatureInvalid?: boolean
-    /** The known party whose key equals the certified key. */
+    /** The known party whose key equals the key of the certificate. */
     party?: { id: string; kind: 'key' | 'issuer' }
+    /** The known party whose key equals the attested key. */
+    attestedParty?: { id: string; kind: 'key' | 'issuer' }
 }
 
 interface Context {
@@ -111,6 +116,8 @@ interface Context {
     signatures: SignatureTag[]
     credentials: CredentialCheck[]
     certificates: CertificateCheck[]
+    /** Keys, per parent path and signing key, that carry a signature node: they all come from one signature tag. */
+    signatureKeysByParent: Map<string, string[]>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -163,6 +170,28 @@ async function describeCertificates(x5c: unknown): Promise<CertificateInfo[]> {
     }
 }
 
+/**
+ * Certificates an issuer announces in its JWK. They only describe the issuer if the leaf certificate holds
+ * the very key of the issuer: otherwise the issuer would borrow the identity of somebody else.
+ */
+async function issuerCertificates(check: SdJwtCheck): Promise<CertificateInfo[]> {
+    const x5c = check.issuerJwk?.x5c
+    if (!check.issuer || !Array.isArray(x5c)) return []
+    try {
+        const certificates = X509.fromX5c(x5c)
+        const [certificateKey, issuerKey] = await Promise.all([
+            certificates[0]?.getPublicKey(),
+            decodePublicKey(check.issuer),
+        ])
+        if (!certificateKey || !issuerKey) return []
+        return (await PublicSignatureComparator.areEquals(certificateKey, issuerKey))
+            ? await describeX509(certificates)
+            : []
+    } catch {
+        return []
+    }
+}
+
 /** Decode a public key written as a Carmentis / did:jwk string, or as the hex bytes of a secp256k1 key. */
 async function decodePublicKey(encoded: string): Promise<ComparablePublicKey | undefined> {
     try {
@@ -182,7 +211,7 @@ async function inspectCertificateTag(tag: Record<string, unknown>): Promise<Cert
     try {
         let form: CertificateForm
         let certificates: X509[]
-        let key: ComparablePublicKey | undefined
+        let attestedKeyObject: ComparablePublicKey | undefined
         let attestedKey: string | undefined
         let signatureInvalid = false
         if (tag.type === 'PEM' && typeof tag.pem === 'string') {
@@ -196,19 +225,20 @@ async function inspectCertificateTag(tag: Record<string, unknown>): Promise<Cert
             const attestation = await new KeyAttestationJwt(tag.jwt).decode()
             certificates = X509.fromX5c(attestation.x5c)
             attestedKey = attestation.subject
-            key = await decodePublicKey(attestation.subject)
+            attestedKeyObject = await decodePublicKey(attestation.subject)
             signatureInvalid = !attestation.signatureValid
         } else {
             return null
         }
         const leaf = certificates[0]
         if (!leaf) return null
-        if (form !== 'keyAttestation') key = await leaf.getPublicKey().catch(() => undefined)
+        const certKey = await leaf.getPublicKey().catch(() => undefined)
         return {
             form,
             serial: (await leaf.getInformation()).serialNumber,
             certificates: await describeX509(certificates),
-            key,
+            certKey,
+            attestedKeyObject,
             attestedKey,
             signatureInvalid,
         }
@@ -275,7 +305,7 @@ async function attestationsFromResolved(resolved: unknown, known: CertificateChe
                 const certificates = attestation.x509Chain.flatMap((c) => certificateInfoFromResolved(c) ?? [])
                 jobs.push(
                     decodePublicKey(subject).then((key) => {
-                        found.push({ form: 'keyAttestation', serial, certificates, key, attestedKey: subject })
+                        found.push({ form: 'keyAttestation', serial, certificates, attestedKeyObject: key, attestedKey: subject })
                     }),
                 )
             }
@@ -298,17 +328,19 @@ async function linkCertificates(
     const keys = await Promise.all(
         [...candidates].map(async ([id, kind]) => ({ id, kind, key: await decodePublicKey(id) })),
     )
+    const find = async (key: ComparablePublicKey | undefined) => {
+        if (!key) return undefined
+        for (const candidate of keys) {
+            if (!candidate.key) continue
+            const same = await PublicSignatureComparator.areEquals(key, candidate.key).catch(() => false)
+            if (same) return { id: candidate.id, kind: candidate.kind }
+        }
+        return undefined
+    }
     await Promise.all(
         certificates.map(async (certificate) => {
-            if (!certificate.key) return
-            for (const candidate of keys) {
-                if (!candidate.key) continue
-                const same = await PublicSignatureComparator.areEquals(certificate.key, candidate.key).catch(() => false)
-                if (same) {
-                    certificate.party = { id: candidate.id, kind: candidate.kind }
-                    return
-                }
-            }
+            certificate.party = await find(certificate.certKey)
+            certificate.attestedParty = await find(certificate.attestedKeyObject)
         }),
     )
 }
@@ -356,7 +388,7 @@ async function collectTags(sources: unknown[]) {
             seenJwts.add(jwt)
             jobs.push(
                 checkSdJwt(jwt).then(async (check) => {
-                    credentials.push({ ...check, certificates: await describeCertificates(check.issuerJwk?.x5c) })
+                    credentials.push({ ...check, certificates: await issuerCertificates(check) })
                 }),
             )
         }
@@ -408,11 +440,20 @@ function buildEvidence(mapped: MappedNode, ctx: Context): TrustEvidence {
                 verification: { status: 'verified', label: 'Found on-chain' },
             }
         case 'signature': {
-            const candidates = ctx.signatures.filter((s) => s.publicKey === node.publicKey)
-            const tag =
-                candidates.find(
-                    (s) => isRecord(s.payload) && key in s.payload && sameValue(s.payload[key], value),
-                ) ?? candidates[0]
+            // All keys a signature produced share its tag. A key whose value is identical in two payloads signed
+            // by the same key (sender and recipient being one person, say) must not pull its sibling keys apart:
+            // pick the tag that explains most of them.
+            const parent = mapped.path.slice(0, -1)
+            const siblingKeys = ctx.signatureKeysByParent.get(`${JSON.stringify(parent)}|${node.publicKey}`) ?? [String(key)]
+            const score = (s: SignatureTag) =>
+                isRecord(s.payload)
+                    ? siblingKeys.filter(
+                          (k) => k in (s.payload as Record<string, unknown>) && sameValue((s.payload as Record<string, unknown>)[k], getAt(ctx.resolvedJson, [...parent, k])),
+                      ).length
+                    : 0
+            const tag = ctx.signatures
+                .filter((s) => s.publicKey === node.publicKey)
+                .sort((a, b) => score(b) - score(a))[0]
             const details = [{ label: 'Public key', value: node.publicKey }]
             if (typeof tag?.context?.purpose === 'string') {
                 details.push({ label: 'Purpose', value: tag.context.purpose })
@@ -524,21 +565,22 @@ function certificateEvidence(
     if (typeof serial === 'string') details.push({ label: 'Serial number', value: serial })
     if (check?.attestedKey) details.push({ label: 'Attested key', value: check.attestedKey })
 
+    const linked = attestation ? check?.attestedParty : check?.party
     const common = {
         ...base,
         kind: 'certificate' as const,
         title: attestation ? 'Key attestation' : 'Certificate',
         details,
         certificates: check?.certificates,
-        party: check?.party ? { ...check.party, role: 'certified' as const } : undefined,
+        // The certificate describes the party holding its own key; an attestation names that party as the attester.
+        // The attested key is only vouched for: it does not inherit the identity of the certificate.
+        party: check?.party ? { ...check.party, role: attestation ? ('attester' as const) : ('certified' as const) } : undefined,
+        attested: check?.attestedParty ? { ...check.attestedParty, role: 'attested' as const } : undefined,
     }
-    const subject = attestation ? 'the key attested by the certificate' : 'the public key of the certificate'
-    if (check?.party) {
-        details.push({ label: 'Linked key', value: check.party.id })
-    }
+    if (linked) details.push({ label: 'Linked key', value: linked.id })
     // The SDK flags an attestation as invalid when its signature fails or its subject is not the signer.
     // A subject that matches a key found elsewhere in the proof is a link as good as being the signer.
-    if (attestation && (check?.signatureInvalid || (node.valid === false && !check?.party))) {
+    if (attestation && (check?.signatureInvalid || (node.valid === false && !linked))) {
         const badSignature = check?.signatureInvalid
         return {
             ...common,
@@ -551,18 +593,18 @@ function certificateEvidence(
                 : { status: 'unchecked', label: 'Key not linked' },
         }
     }
-    if (check?.party) {
+    if (linked) {
         return {
             ...common,
             reason: attestation
-                ? `This is a key attestation: a JWT signed with an X.509 certificate vouching for a public key. The attested key was compared with the keys of this proof and is the one used by the linked party. The chain of trust of the certificate is not evaluated yet.`
-                : `This is an X.509 certificate. Its public key was compared with the keys of this proof and is the one used by the linked party. The chain of trust of the certificate is not evaluated yet.`,
+                ? 'This is a key attestation: a JWT signed with an X.509 certificate vouching for a public key. The attested key was compared with the keys of this proof and is the one used by the linked party. The certificate belongs to the attester, whose chain of trust is not evaluated yet.'
+                : 'This is an X.509 certificate. Its public key was compared with the keys of this proof and is the one used by the linked party. The chain of trust of the certificate is not evaluated yet.',
             verification: { status: 'verified', label: 'Key matches', caveat: 'Chain not verified' },
         }
     }
     return {
         ...common,
-        reason: `This is the content of an X.509 certificate. It was parsed, but ${subject} matches no key found in this proof and its chain of trust is not evaluated yet.`,
+        reason: `This is the content of an X.509 certificate. It was parsed, but ${attestation ? 'the attested key' : 'the public key of the certificate'} matches no key found in this proof and its chain of trust is not evaluated yet.`,
         verification: { status: 'unchecked', label: 'Not linked to a party' },
     }
 }
@@ -728,6 +770,24 @@ function findCertificates(key: string | number | null, value: unknown): Certific
     return views.every((v): v is CertificateView => v !== null) ? views : undefined
 }
 
+function optionalString(value: unknown) {
+    return typeof value === 'string' ? value : undefined
+}
+
+function findKeyAttestation(key: string | number | null, value: unknown): KeyAttestationView | undefined {
+    if (key !== 'keyAttestation' || !isRecord(value) || typeof value.subject !== 'string') return undefined
+    const chain = Array.isArray(value.x509Chain) ? value.x509Chain.map(toCertificateView) : []
+    return {
+        subject: value.subject,
+        issuedOn: optionalString(value.issuedOn),
+        notBefore: optionalString(value.notBefore),
+        expiresOn: optionalString(value.expiresOn),
+        signatureValid: typeof value.signatureValid === 'boolean' ? value.signatureValid : undefined,
+        boundToSigner: typeof value.boundToSigner === 'boolean' ? value.boundToSigner : undefined,
+        certificates: chain.filter((c): c is CertificateView => c !== null),
+    }
+}
+
 function disclosedClaims(claims: Record<string, unknown>): DisclosedClaim[] {
     return Object.entries(claims)
         .filter(([name]) => !TOKEN_CLAIMS.has(name))
@@ -776,6 +836,7 @@ function collectParties(root: TrustTreeNode): Party[] {
         for (const evidence of segment.evidence) {
             const refs = [
                 ...(evidence.party ? [evidence.party] : []),
+                ...(evidence.attested ? [evidence.attested] : []),
                 ...(evidence.subject
                     ? [{ id: evidence.subject, kind: 'key' as const, role: 'subject' as const }]
                     : []),
@@ -794,7 +855,7 @@ function collectParties(root: TrustTreeNode): Party[] {
                     }
                     parties.set(ref.id, party)
                 }
-                if (evidence.certificates?.length && party.certificates.length === 0 && (ref.role === 'issuer' || ref.role === 'certified')) {
+                if (evidence.certificates?.length && party.certificates.length === 0 && (ref.role === 'issuer' || ref.role === 'certified' || ref.role === 'attester')) {
                     party.certificates = evidence.certificates
                 }
                 const addTruster = (truster: Truster) => {
@@ -804,8 +865,14 @@ function collectParties(root: TrustTreeNode): Party[] {
                 }
                 // The authority that issued the certificate of a key vouches for that key.
                 const leaf = evidence.certificates?.[0]
-                if (leaf && !leaf.selfSigned && (ref.role === 'certified' || ref.role === 'issuer')) {
+                if (leaf && !leaf.selfSigned && (ref.role === 'certified' || ref.role === 'issuer' || ref.role === 'attester')) {
                     addTruster({ via: 'certificate', name: leaf.issuerCommonName ?? leaf.issuer })
+                }
+                // The holder of the certificate that signed a key attestation vouches for the attested key.
+                if (ref.role === 'attested' && evidence.party) {
+                    addTruster({ via: 'attestation', partyId: evidence.party.id })
+                } else if (ref.role === 'attested') {
+                    addTruster({ via: 'attestation', name: evidence.certificates?.[0]?.commonName })
                 }
                 // The issuer of a credential vouches for the claims about its subject.
                 if (ref.role === 'subject' && evidence.party?.role === 'issuer') {
@@ -874,7 +941,16 @@ export async function analyzeProof(input: AnalyzerInput): Promise<TrustReport> {
         const parent = JSON.stringify(path.slice(0, -1))
         vcKeysByParent.set(parent, [...(vcKeysByParent.get(parent) ?? []), String(path[path.length - 1])])
     }
-    const ctx: Context = { skipped, vcKeysByParent, resolvedJson: input.resolvedJson, signatures, credentials, certificates }
+    const signatureKeysByParent = new Map<string, string[]>()
+    for (const [serialized, nodes] of input.report.nodes) {
+        const path = JSON.parse(serialized) as Path
+        for (const node of nodes) {
+            if (node.type !== 'signature') continue
+            const id = `${JSON.stringify(path.slice(0, -1))}|${node.publicKey}`
+            signatureKeysByParent.set(id, [...(signatureKeysByParent.get(id) ?? []), String(path[path.length - 1])])
+        }
+    }
+    const ctx: Context = { skipped, vcKeysByParent, resolvedJson: input.resolvedJson, signatures, credentials, certificates, signatureKeysByParent }
     const counts: Record<TrustLevel, number> = {
         untrusted: 0,
         authenticated: 0,
@@ -941,6 +1017,7 @@ export async function analyzeProof(input: AnalyzerInput): Promise<TrustReport> {
                     evidence,
                     segments: toSegments(children, nextId),
                     certificates: findCertificates(key, value),
+                    keyAttestation: findKeyAttestation(key, value),
                 }
             }
         }
