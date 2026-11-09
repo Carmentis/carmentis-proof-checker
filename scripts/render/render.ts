@@ -19,7 +19,7 @@ export class TemplateRenderer {
         });
     }
 
-    async render(template: string, data: unknown): Promise<string> {
+    async renderAsHtml(template: string, data: unknown): Promise<string> {
         // strip sentinels from the template itself, so only Liquid outputs can create tokens
         const safeTemplate = template.replace(/[\uE000\uE001]/g, '');
 
@@ -199,7 +199,7 @@ const data = {
 
 (async function() {
     const renderer = new TemplateRenderer;
-    const result = await renderer.render(template, data);
+    const result = await renderer.renderAsHtml(template, data);
     const html = `<html>
 <head>
 <style>

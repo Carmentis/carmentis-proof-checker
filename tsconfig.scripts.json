@@ -5,7 +5,8 @@
     "moduleResolution": "NodeNext",
     "types": ["node"],
     "strict": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "noEmit": true
   },
   "include": ["scripts/**/*.ts", "scripts/sdJwtTest.ts"]
 }
