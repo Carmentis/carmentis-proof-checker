@@ -62,7 +62,6 @@ const proof = ref<
 >()
 
 const onUpload = (content: JsonData) => {
-    console.log("content", JSON.stringify(content, null, 2));
     const uploadedProof = ProofFactory.importProof(content as WrappedProof);
     if (uploadedProof instanceof AppLedgerProofWrapper) {
         proof.value = uploadedProof
