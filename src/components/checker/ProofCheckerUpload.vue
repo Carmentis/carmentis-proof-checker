@@ -59,12 +59,13 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { WrappedProofSchema, type JsonData } from '@cmts-dev/carmentis-sdk-core'
+import { type JsonData } from '@cmts-dev/carmentis-sdk-core'
+import { type PdfOptions } from '@cmts-dev/carmentis-sdk-templating'
 import { PDF } from '@libpdf/core';
 import Message from 'primevue/message'
 
 const emit = defineEmits<{
-    upload: [proof: JsonData]
+    upload: [proof: JsonData, options: PdfOptions]
 }>()
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -93,7 +94,7 @@ const processFile = (file?: File) => {
                 try {
                     const text = e.target?.result as string;
                     const content = JSON.parse(text);
-                    emit('upload', content);
+                    emit('upload', content, {});
                 } catch (err) {
                     console.error(err);
                     error.value = `Unable to process this JSON file. Please make sure it's a valid Carmentis proof.`;
@@ -111,6 +112,9 @@ const processFile = (file?: File) => {
                     }
                     const pdfDoc = await PDF.load(new Uint8Array(pdfBytes));
                     const attachments = pdfDoc.getAttachments();
+                    let proofAttachment = null;
+                    let proofFilename = "";
+                    let optionsAttachment = {};
 
                     for (const file of attachments) {
                         const data = pdfDoc.getAttachment(file[0]);
@@ -119,15 +123,27 @@ const processFile = (file?: File) => {
                         }
                         const text = new TextDecoder().decode(data);
                         const content = JSON.parse(text);
-                        try {
-                            emit('upload', content);
-                            return;
+                        if (file[0] === "options.json") {
+//                            optionsAttachment = content;
                         }
-                        catch (err) {
-                            console.error(`'${file[0]}' is not recognized as a Carmentis proof`);
+                        else if(/carmentis-proof-[A-F\d]{16}\.json/.test(file[0])) {
+                            if (proofAttachment !== null) {
+                                throw new Error(`Several proof files are attached`);
+                            }
+                            proofFilename = file[0];
+                            proofAttachment = content;
                         }
                     }
-                    throw new Error('No Carmentis proof found');
+                    if (proofAttachment === null) {
+                        throw new Error('No Carmentis proof found');
+                    }
+                    try {
+                        emit('upload', proofAttachment, optionsAttachment);
+                        return;
+                    }
+                    catch (err) {
+                        console.error(`'${proofFilename}' is not recognized as a Carmentis proof`);
+                    }
                 } catch (err) {
                     console.error(err);
                     error.value = `Unable to process this PDF file. Please make sure a valid Carmentis proof is attached.`;

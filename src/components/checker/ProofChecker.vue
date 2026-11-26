@@ -25,7 +25,7 @@
             <MicroblockProofViewer :proof="proof" @reset="proof = undefined" />
         </div>
         <div v-else-if="proof instanceof ResolutionProofWrapper" class="space-y-6">
-            <ResolutionProofViewer :proof="proof" @reset="proof = undefined" />
+            <ResolutionProofViewer :proof="proof" :options="options" @reset="proof = undefined" />
         </div>
         <div v-else class="mx-auto max-w-4xl">
             <ProofCheckerUpload @upload="onUpload" />
@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 import {
     AccountProofWrapper,
     AppLedgerProofWrapper,
@@ -44,6 +44,7 @@ import {
     type JsonData,
     type WrappedProof
 } from '@cmts-dev/carmentis-sdk-core'
+import { type PdfOptions } from '@cmts-dev/carmentis-sdk-templating'
 import { useDarkMode } from '../../composables/useDarkMode'
 import ProofCheckerUpload from './ProofCheckerUpload.vue'
 import AppLedgerProofViewer from './AppLedgerProofViewer.vue'
@@ -61,7 +62,9 @@ const proof = ref<
     undefined
 >()
 
-const onUpload = (content: JsonData) => {
+const options = ref<PdfOptions>({});
+
+const onUpload = (content: JsonData, pdfOptions: PdfOptions) => {
     const uploadedProof = ProofFactory.importProof(content as WrappedProof);
     if (uploadedProof instanceof AppLedgerProofWrapper) {
         proof.value = uploadedProof
@@ -74,6 +77,7 @@ const onUpload = (content: JsonData) => {
     }
     else if (uploadedProof instanceof ResolutionProofWrapper) {
         proof.value = uploadedProof
+        options.value = pdfOptions;
     }
 }
 </script>

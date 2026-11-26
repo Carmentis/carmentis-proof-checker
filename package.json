@@ -14,6 +14,7 @@
   "dependencies": {
     "@cmts-dev/carmentis-sdk-core": "^1.15.6",
     "@cmts-dev/carmentis-sdk-vc": "^1.0.0",
+    "@cmts-dev/carmentis-sdk-templating": "^1.0.3",
     "@libpdf/core": "^0.5.1",
     "@primevue/themes": "^4.5.4",
     "@sd-jwt/crypto-nodejs": "^0.19.0",

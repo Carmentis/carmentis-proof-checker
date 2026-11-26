@@ -23,6 +23,9 @@ importers:
       '@cmts-dev/carmentis-sdk-core':
         specifier: ^1.15.6
         version: 1.15.6(typescript@5.9.3)
+      '@cmts-dev/carmentis-sdk-templating':
+        specifier: ^1.0.3
+        version: 1.0.3(typescript@5.9.3)
       '@cmts-dev/carmentis-sdk-vc':
         specifier: ^1.0.0
         version: 1.0.0
@@ -315,6 +318,9 @@ packages:
 
   '@cmts-dev/carmentis-sdk-core@1.15.6':
     resolution: {integrity: sha512-jkDJFB7ZzHbTcUrv8cwn0IZVNxs0NotZ9JOHBkuR2ggHIaLTBKsADl3hRKi7FXstmg8woW7n9LAQEMRMomOb8Q==}
+
+  '@cmts-dev/carmentis-sdk-templating@1.0.3':
+    resolution: {integrity: sha512-brd3jbpXr7533D0M2bXe9HYZ78Ld0bUYJdPAksCylzeQivJqY9fAxJ4qtgxy8hJoODGqYpyLkobtQ58o7InLZQ==}
 
   '@cmts-dev/carmentis-sdk-vc@1.0.0':
     resolution: {integrity: sha512-YYRDrISb7x7Yk0FIuYaZdv0GE1eTCFrd2y2Cb0NBxisFreX9GCNLUWPIjw1IdccvkxbUPou7o/txCmG2EeMxFQ==}
@@ -1377,6 +1383,11 @@ packages:
     engines: {node: '>=16'}
     hasBin: true
 
+  liquidjs@10.30.1:
+    resolution: {integrity: sha512-P1Iz14WUHZdfbOYwHOIhtl/iAWIOYk1ks5l9rPZlDM6vZo+6BLeYIuWHAPkIz+U8Mm8HKZKITIrjX7DQJO2fqA==}
+    engines: {node: '>=16'}
+    hasBin: true
+
   local-pkg@1.1.2:
     resolution: {integrity: sha512-arhlxbFRmoQHl33a0Zkle/YWlmNwoyt6QNZEIJcqNbdrsix5Lvc4HyyI3EnwxTYlZYc32EbYrQ8SzEZ7dqgg9A==}
     engines: {node: '>=14'}
@@ -2118,6 +2129,14 @@ snapshots:
       reflect-metadata: 0.2.2
       ts-pattern: 5.9.2
       valibot: 1.5.0(typescript@5.9.3)
+    transitivePeerDependencies:
+      - typescript
+
+  '@cmts-dev/carmentis-sdk-templating@1.0.3(typescript@5.9.3)':
+    dependencies:
+      '@cmts-dev/carmentis-sdk-core': 1.15.6(typescript@5.9.3)
+      liquidjs: 10.30.1
+      markdown-it: 15.0.3
     transitivePeerDependencies:
       - typescript
 
@@ -3102,6 +3121,10 @@ snapshots:
       uc.micro: 3.0.0
 
   liquidjs@10.30.0:
+    dependencies:
+      commander: 10.0.1
+
+  liquidjs@10.30.1:
     dependencies:
       commander: 10.0.1
 
