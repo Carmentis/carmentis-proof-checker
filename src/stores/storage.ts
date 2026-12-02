@@ -23,7 +23,7 @@ export const useStorageStore = defineStore('storage', () => {
             explorerUrl: 'https://explorer.server4.devnet.carmentis.io',
         },
         {
-            id: 'cmts:testnet',
+            id: 'cmts:testnet-2',
             name: 'Testnet',
             nodeEndpoint: 'https://ares.testnet.carmentis.io',
             explorerUrl: 'https://explorer.testnet.carmentis.io',
